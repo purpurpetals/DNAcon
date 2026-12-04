@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNA Encoder — 3D Vertical Double Helix</title>
+  <meta name="description" content="Real-time text to DNA nucleotide sequence with true 3D vertical cylindrical double helix, word inspection, and split-screen layout." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #EAF4FC;
+    }
+
+    @media (min-width: 1024px) {
+      body { overflow: hidden; }
+    }
+
+    /* Left column custom scrollbar */
+    .left-col::-webkit-scrollbar { width: 6px; }
+    .left-col::-webkit-scrollbar-track { background: transparent; }
+    .left-col::-webkit-scrollbar-thumb { background: #bae6fd; border-radius: 4px; }
+    .left-col::-webkit-scrollbar-thumb:hover { background: #7dd3fc; }
+
+    /* Helix viewport custom scrollbar */
+    .helix-vp::-webkit-scrollbar { width: 6px; }
+    .helix-vp::-webkit-scrollbar-track { background: #f0f9ff; }
+    .helix-vp::-webkit-scrollbar-thumb { background: #bae6fd; border-radius: 4px; }
+    .helix-vp::-webkit-scrollbar-thumb:hover { background: #7dd3fc; }
+
+    /* Sequence scroll custom scrollbar */
+    .seq-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .seq-scroll::-webkit-scrollbar-track { background: transparent; }
+    .seq-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .seq-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Interactive inputs */
+    textarea:focus {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+      border-color: #38bdf8;
+    }
+
+    /* Rotation speed slider */
+    input[type=range] {
+      -webkit-appearance: none;
+      height: 4px;
+      background: #bae6fd;
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #0284c7;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.18);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Floating Popover */
+    #wordPopover {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      will-change: opacity, transform, left, top;
+    }
+    #wordPopover.vis {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* Paused toggle state */
+    #pauseBtn.is-paused {
+      background: #f0f9ff !important;
+      border-color: #7dd3fc !important;
+      color: #0369a1 !important;
+      font-weight: 700;
+    }
+
+    /* Nucleotide Base Palette */
+    .bA { color: #059669; font-weight: 700; } /* Emerald */
+    .bT { color: #e11d48; font-weight: 700; } /* Rose */
+    .bC { color: #d97706; font-weight: 700; } /* Amber */
+    .bG { color: #4f46e5; font-weight: 700; } /* Indigo */
+
+    /* Word token interactive styles in sequence card */
+    .wtok {
+      display: inline-block;
+      border-radius: 4px;
+      padding: 1px 3px;
+      margin: 1px 1px;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+    .wtok:hover, .wtok.active-tok {
+      background: #e0f2fe;
+      box-shadow: 0 0 0 1px #7dd3fc;
+    }
+    .codon {
+      display: inline-block;
+      margin-right: 4px;
+    }
+  </style>
+</head>
+<body class="bg-sky-50 text-slate-800 antialiased selection:bg-sky-200 selection:text-sky-900">
+
+  <!-- ════ Responsive Two-Column Desktop Grid ═══════════════════════════════════ -->
+  <main class="max-w-7xl mx-auto min-h-screen lg:h-screen p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- ── LEFT COLUMN (7/12): Controls & Outputs ───────────────────────────── -->
+    <section class="left-col lg:col-span-7 flex flex-col gap-6 lg:h-full lg:overflow-y-auto pr-0 lg:pr-1" aria-label="Controls and Encoded Sequence">
+
+      <!-- 1. App Header with live counters -->
+      <header class="pt-1">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-200">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight leading-none">DNA Encoder</h1>
+            <p class="text-xs md:text-sm text-slate-500 mt-1 font-medium">Real-time ASCII/UTF-8 text to DNA nucleotide sequence & true-3D vertical double helix</p>
+          </div>
+        </div>
+
+        <!-- Header Summary Stats -->
+        <div class="flex flex-wrap items-center gap-2.5 mt-4">
+          <div class="inline-flex items-center gap-1.5 bg-sky-100/90 text-sky-800 border border-sky-200 px-3 py-1 rounded-lg text-xs font-semibold shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+            <span id="statChars" style="font-family:'JetBrains Mono',monospace">0 characters</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 bg-emerald-100/90 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-lg text-xs font-semibold shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span id="statWords" style="font-family:'JetBrains Mono',monospace">0 words</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 bg-indigo-100/90 text-indigo-800 border border-indigo-200 px-3 py-1 rounded-lg text-xs font-semibold shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+            <span id="statBases" style="font-family:'JetBrains Mono',monospace">0 base pairs</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- 2. Input Card -->
+      <article class="bg-white border border-sky-200 rounded-xl shadow-sm p-5 transition-shadow hover:shadow-md">
+        <div class="flex items-center justify-between mb-2.5">
+          <label for="inputText" class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <span>Input Text</span>
+            <span class="text-xs font-normal text-slate-400 font-sans">(UTF-8 / ASCII)</span>
+          </label>
+          <button id="clearBtn" onclick="clearInput()"
+            class="text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 border border-transparent px-2.5 py-1 rounded-md transition-all duration-150 flex items-center gap-1 cursor-pointer"
+            title="Clear text input">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            Clear
+          </button>
+        </div>
+
+        <textarea id="inputText" rows="5"
+          placeholder="Type or paste any text to encode in real time (e.g. 'Hello World')…"
+          class="w-full resize-none border border-slate-200 rounded-lg p-3.5 text-sm text-slate-800 placeholder-slate-400 bg-slate-50 transition-all duration-150 leading-relaxed"
+          style="font-family:'JetBrains Mono',monospace"
+          oninput="encode()" spellcheck="false"></textarea>
+
+        <div class="flex flex-wrap items-center justify-between mt-3 pt-2 border-t border-slate-100 gap-2">
+          <div class="text-xs text-slate-500 flex items-center gap-2">
+            <span>Rule:</span>
+            <span class="font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded">1 character = 1 byte = <strong class="text-sky-600 font-bold">4 base pairs</strong></span>
+          </div>
+          <span id="byteCounter" class="text-xs text-slate-500 font-medium" style="font-family:'JetBrains Mono',monospace">0 chars · 0 bytes</span>
+        </div>
+      </article>
+
+      <!-- 3. Raw Sequence Card -->
+      <article class="bg-white border border-sky-200 rounded-xl shadow-sm p-5 transition-shadow hover:shadow-md flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-sm font-bold text-slate-800">Raw DNA Sequence</h2>
+            <span id="baseBadge" class="text-xs font-semibold bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-0.5 rounded-full" style="font-family:'JetBrains Mono',monospace">0 bp</span>
+          </div>
+          <button id="copyBtn" onclick="copySequence()"
+            class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:border-sky-300 hover:text-sky-700 active:scale-95 transition-all duration-150 flex items-center gap-1.5 cursor-pointer shadow-2xs">
+            <svg id="copyIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span id="copyText">Copy Sequence</span>
+          </button>
+        </div>
+
+        <div class="seq-scroll overflow-y-auto overflow-x-hidden bg-slate-50 border border-slate-200/80 rounded-lg p-3.5 leading-relaxed" style="max-height: 180px; min-height: 84px;">
+          <p id="dnaOutput" class="text-xs text-slate-400 text-center py-4" style="font-family:'JetBrains Mono',monospace">—</p>
+        </div>
+
+        <!-- Legend and Binary Translation Reference -->
+        <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-3 text-slate-500 font-medium">
+            <span>Codons:</span>
+            <span style="font-family:'JetBrains Mono',monospace" class="tracking-tight">
+              <span class="bA">00=A</span>&nbsp;
+              <span class="bC">01=C</span>&nbsp;
+              <span class="bG">10=G</span>&nbsp;
+              <span class="bT">11=T</span>
+            </span>
+          </div>
+          <div class="text-slate-400 italic">Hover words in output or helix to inspect</div>
+        </div>
+      </article>
+
+      <!-- Complement Strand Reference Card -->
+      <article class="bg-white/80 backdrop-blur-xs border border-sky-100 rounded-xl px-4 py-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2 mb-2">
+        <span class="font-semibold text-slate-700">Watson-Crick Base Pairing:</span>
+        <div class="flex items-center gap-3" style="font-family:'JetBrains Mono',monospace">
+          <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-bold">A ═ T (2 H-bonds)</span>
+          <span class="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded font-bold">C ≡ G (3 H-bonds)</span>
+        </div>
+      </article>
+
+    </section><!-- /left column -->
+
+    <!-- ── RIGHT COLUMN (5/12): True-3D Vertical Double Helix ───────────────── -->
+    <section class="lg:col-span-5 h-full flex flex-col min-h-[460px]" aria-label="3D Vertical Double Helix Visualization">
+      <div class="bg-white border border-sky-200 rounded-xl shadow-sm flex flex-col overflow-hidden h-full">
+
+        <!-- Helix Card Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-sky-100 bg-white z-10 flex-shrink-0">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-bold text-slate-800 tracking-tight">3D Vertical Double Helix</h2>
+            <span id="helixBadge" class="text-xs font-semibold bg-violet-100 text-violet-700 border border-violet-200 px-2 py-0.5 rounded-full" style="font-family:'JetBrains Mono',monospace">0 bp</span>
+          </div>
+
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <!-- Base Color Legend -->
+            <div class="flex items-center gap-1.5 text-xs font-bold bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md" title="Base Colors">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-2xs"></span><span class="bA">A</span>
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 shadow-2xs ml-1"></span><span class="bT">T</span>
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 shadow-2xs ml-1"></span><span class="bC">C</span>
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-500 shadow-2xs ml-1"></span><span class="bG">G</span>
+            </div>
+
+            <!-- Rotation Speed Slider -->
+            <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md" title="Adjust rotation speed">
+              <span class="text-[11px] text-slate-500 font-medium">Speed</span>
+              <input type="range" id="speedSlider" min="0" max="100" value="45" style="width: 50px" oninput="updateSpeed()" aria-label="Rotation speed">
+            </div>
+
+            <!-- Pause / Rotate Toggle Button -->
+            <button id="pauseBtn" onclick="togglePause()"
+              class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:border-sky-300 hover:text-sky-700 transition-all duration-150 flex items-center gap-1 cursor-pointer">
+              <span id="pauseIcon">⏸</span>
+              <span id="pauseLabel">Pause</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Helix Viewport (Scrollable container with soft background) -->
+        <div id="helixVP" class="helix-vp flex-1 overflow-y-auto overflow-x-hidden relative" style="background: radial-gradient(circle at 60% 30%, #f0f9ff 0%, #f8fbfe 70%, #ffffff 100%)">
+          <div id="helixInner" class="w-full flex justify-center py-2 relative">
+            <p class="text-xs text-slate-400 text-center mt-24" style="font-family:'JetBrains Mono',monospace">Enter text to generate the 3D double helix</p>
+          </div>
+        </div>
+
+        <!-- Helix Card Footer Info -->
+        <div class="px-4 py-2 bg-slate-50/80 border-t border-sky-100 flex items-center justify-between text-xs text-slate-400 flex-shrink-0">
+          <span class="flex items-center gap-1">
+            <svg class="w-3.5 h-3.5 text-sky-500" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+            </svg>
+            True-3D depth sorting · Z-occlusion · Vertical word rails
+          </span>
+          <span class="font-mono text-[11px] text-slate-400">10 bp / turn</span>
+        </div>
+
+      </div>
+    </section><!-- /right column -->
+
+  </main>
+
+  <!-- ════ Floating Word Inspection Popover ════════════════════════════════════ -->
+  <aside id="wordPopover" role="tooltip" aria-hidden="true" style="max-width: 290px;">
+    <div class="bg-white/95 backdrop-blur-md border border-sky-200 shadow-xl rounded-xl p-3.5 ring-1 ring-sky-900/5">
+      <div class="flex items-start justify-between gap-2 border-b border-sky-100 pb-2 mb-2">
+        <div>
+          <span class="text-[10px] uppercase font-bold tracking-wider text-sky-600 block">Decoded Word</span>
+          <div id="popWord" class="text-base font-bold text-slate-900 break-all leading-tight" style="font-family:'JetBrains Mono',monospace"></div>
+        </div>
+        <span id="popMeta" class="text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap"></span>
+      </div>
+      <div>
+        <span class="text-[10px] uppercase font-bold tracking-wider text-slate-400 block mb-1">Codon Sequence (4 bp / char)</span>
+        <div id="popSeq" class="text-xs leading-relaxed break-all font-semibold" style="font-family:'JetBrains Mono',monospace"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ════ Application Script ═════════════════════════════════════════════════ -->
+  <script>
+    // ── 1. Binary-to-Quaternary Encoding Tables ─────────────────────────────
+    const BIT_MAP = { '00': 'A', '01': 'C', '10': 'G', '11': 'T' };
+    const COMPLEMENT = { A: 'T', T: 'A', C: 'G', G: 'C' };
+
+    function textToDNA(text) {
+      const bytes = new TextEncoder().encode(text);
+      const primary = [];
+      const codons = [];
+      for (const b of bytes) {
+        const bits = b.toString(2).padStart(8, '0');
+        const codon = [
+          BIT_MAP[bits.slice(0, 2)],
+          BIT_MAP[bits.slice(2, 4)],
+          BIT_MAP[bits.slice(4, 6)],
+          BIT_MAP[bits.slice(6, 8)]
+        ];
+        codons.push(codon);
+        primary.push(...codon);
+      }
+      return { primary, codons };
+    }
+
+    // ── 2. DOM Elements ─────────────────────────────────────────────────────
+    const inputEl    = document.getElementById('inputText');
+    const dnaOutEl   = document.getElementById('dnaOutput');
+    const helixInEl  = document.getElementById('helixInner');
+    const baseBadge  = document.getElementById('baseBadge');
+    const helixBadge = document.getElementById('helixBadge');
+    const byteCtEl   = document.getElementById('byteCounter');
+    const statChars  = document.getElementById('statChars');
+    const statWords  = document.getElementById('statWords');
+    const statBases  = document.getElementById('statBases');
+    const copyBtnEl  = document.getElementById('copyBtn');
+    const copyTextEl = document.getElementById('copyText');
+    const copyIconEl = document.getElementById('copyIcon');
+    const pauseBtnEl = document.getElementById('pauseBtn');
+    const pauseIconEl= document.getElementById('pauseIcon');
+    const pauseLblEl = document.getElementById('pauseLabel');
+    const speedEl    = document.getElementById('speedSlider');
+    const popEl      = document.getElementById('wordPopover');
+    const popWordEl  = document.getElementById('popWord');
+    const popMetaEl  = document.getElementById('popMeta');
+    const popSeqEl   = document.getElementById('popSeq');
+
+    // ── 3. Application State ────────────────────────────────────────────────
+    let currentSeq   = '';
+    let currentBases = [];
+    let currentToks  = [];
+    let copyTimeout  = null;
+    let helixPhase   = 0;
+    let helixPaused  = false;
+    let phaseSpeed   = 0.024;
+    let rafId        = null;
+    let lastTs       = 0;
+    let activeWIdx   = -1;
+    let wordGroups   = [];
+    let currentSVG   = null;
+    let svgGEL       = null; // painter's elements group
+
+    const MAX_BP     = 140;  // Maximum base pairs visually rendered in double helix
+
+    // ── 4. Word Tokenizer ───────────────────────────────────────────────────
+    function tokenize(text, seq) {
+      const enc = new TextEncoder();
+      const toks = [];
+      let base = 0;
+      const chunks = text.match(/\S+|\s+/g) || [];
+      for (const chunk of chunks) {
+        const bl = enc.encode(chunk).length * 4;
+        toks.push({
+          text: chunk,
+          isSpace: /^\s+$/.test(chunk),
+          startBase: base,
+          endBase: base + bl,
+          dna: seq.slice(base, base + bl),
+        });
+        base += bl;
+      }
+      return toks;
+    }
+
+    // ── 5. Main Encoding Pipeline ───────────────────────────────────────────
+    function encode() {
+      const text = inputEl.value;
+      const byteLen = new TextEncoder().encode(text).length;
+      const wc = (text.match(/\S+/g) || []).length;
+
+      // Update counters
+      byteCtEl.textContent = `${text.length} char${text.length !== 1 ? 's' : ''} · ${byteLen} byte${byteLen !== 1 ? 's' : ''}`;
+      statChars.textContent = `${text.length} char${text.length !== 1 ? 's' : ''}`;
+      statWords.textContent = `${wc} word${wc !== 1 ? 's' : ''}`;
+
+      hidePop();
+
+      if (byteLen === 0) {
+        renderEmpty();
+        return;
+      }
+
+      const { primary, codons } = textToDNA(text);
+      currentSeq = primary.join('');
+      currentToks = tokenize(text, currentSeq);
+      currentBases = primary.slice(0, MAX_BP);
+
+      const bp = primary.length;
+      baseBadge.textContent = `${bp} bp`;
+      helixBadge.textContent = currentBases.length < bp
+        ? `${currentBases.length} / ${bp} bp`
+        : `${bp} bp`;
+      statBases.textContent = `${bp} bp`;
+
+      renderSeq(codons, currentToks);
+      buildHelixSVG();
+      startAnim();
+    }
+
+    // ── 6. Sequence Card Renderer (Word-grouped, color-coded) ───────────────
+    function renderSeq(codons, toks) {
+      let html = '';
+      let ci = 0;
+      const enc = new TextEncoder();
+      let tokWordIndex = 0;
+
+      for (const tok of toks) {
+        if (tok.isSpace) {
+          html += '<span style="display:inline-block;width:8px"> </span>';
+          continue;
+        }
+        const bytes = enc.encode(tok.text).length;
+        let tokH = '';
+        for (let c = 0; c < bytes && ci + c < codons.length; c++) {
+          const b4 = codons[ci + c].map(b => `<span class="b${b}">${b}</span>`).join('');
+          tokH += `<span class="codon">${b4}</span>`;
+        }
+        const wi = tokWordIndex++;
+        html += `<span class="wtok" data-wi="${wi}" onmouseenter="onTokEnter(${wi}, event)" onmousemove="posPop(event)" onmouseleave="onTokLeave()">${tokH}</span>`;
+        ci += bytes;
+      }
+
+      dnaOutEl.style.textAlign = '';
+      dnaOutEl.style.padding = '0';
+      dnaOutEl.style.color = '';
+      dnaOutEl.innerHTML = html;
+    }
+
+    function onTokEnter(wi, e) {
+      if (wi >= 0 && wi < wordGroups.length) {
+        const item = wordGroups[wi];
+        onWEnter(wi, item.tok, e);
+      }
+    }
+
+    function onTokLeave() {
+      onWLeave();
+    }
+
+    // ── 7. 3D Helix Constants & Visual Design System ────────────────────────
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const VBW    = 340;                 // SVG ViewBox Width
+    const HCX    = 195;                 // Helix Center X in ViewBox
+    const BRK_X  = 16;                  // Vertical word bracket rail left position
+    const RAD    = 76;                  // 3D cylinder radius in px
+    const VS     = 28;                  // Vertical spacing per base pair in px
+    const PAD_T  = 34;                  // Top padding in px
+    const PAD_B  = 34;                  // Bottom padding in px
+    const NR     = 9.2;                 // Base node nominal radius in px
+    const FD     = 270;                 // Perspective focal distance
+    const TWIST  = (Math.PI * 2) / 10;  // 10 base pairs per full 360-degree helical turn
+
+    // Radial Gradient Colors: [highlight, mid, deep]
+    const GRAD_STOPS = {
+      A: ['#6ee7b7', '#10b981', '#047857'], // Emerald
+      T: ['#fda4af', '#f43f5e', '#be123c'], // Rose
+      C: ['#fcd34d', '#f59e0b', '#b45309'], // Amber
+      G: ['#a5b4fc', '#6366f1', '#4338ca'], // Indigo
+    };
+
+    const BASE_STROKE = {
+      A: '#047857',
+      T: '#be123c',
+      C: '#b45309',
+      G: '#4338ca',
+    };
+
+    const RUNG_COLORS = {
+      A: '#10b981',
+      T: '#f43f5e',
+      C: '#f59e0b',
+      G: '#6366f1',
+    };
+
+    const BRACKET_PALETTE = ['#0284c7', '#10b981', '#f59e0b', '#6366f1', '#f43f5e', '#0ea5e9', '#8b5cf6'];
+
+    function svgEl(tag, attrs) {
+      const el = document.createElementNS(SVG_NS, tag);
+      if (attrs) {
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      }
+      return el;
+    }
+
+    // ── 8. Build Helix SVG Structural Scaffold ──────────────────────────────
+    function buildHelixSVG() {
+      const n = currentBases.length;
+      const svgH = PAD_T + n * VS + PAD_B;
+
+      const svg = svgEl('svg', {
+        width: '100%',
+        height: svgH,
+        viewBox: `0 0 ${VBW} ${svgH}`,
+        style: 'display: block; overflow: visible;',
+      });
+
+      // ── <defs>: Radial Spherical Gradients & Specular Filter ──────────────
+      const defs = svgEl('defs');
+
+      // Radial gradients for each base (A, T, C, G) with 3D spherical highlights offset top-left
+      for (const [base, [hi, mid, deep]] of Object.entries(GRAD_STOPS)) {
+        const g = svgEl('radialGradient', {
+          id: `rg-${base}`,
+          cx: '32%', cy: '28%', r: '68%',
+          fx: '32%', fy: '28%'
+        });
+        g.appendChild(svgEl('stop', { offset: '0%',   'stop-color': hi }));
+        g.appendChild(svgEl('stop', { offset: '50%',  'stop-color': mid }));
+        g.appendChild(svgEl('stop', { offset: '100%', 'stop-color': deep }));
+        defs.appendChild(g);
+      }
+
+      // Specular highlight gloss
+      const gSpec = svgEl('radialGradient', { id: 'rg-spec', cx: '28%', cy: '25%', r: '52%' });
+      gSpec.appendChild(svgEl('stop', { offset: '0%',   'stop-color': '#ffffff', 'stop-opacity': '0.75' }));
+      gSpec.appendChild(svgEl('stop', { offset: '60%',  'stop-color': '#ffffff', 'stop-opacity': '0.2' }));
+      gSpec.appendChild(svgEl('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '0' }));
+      defs.appendChild(gSpec);
+
+      // Soft drop shadow filter for front-facing elements
+      const filt = svgEl('filter', { id: 'nodeShadow', x: '-50%', y: '-50%', width: '200%', height: '200%' });
+      filt.appendChild(svgEl('feDropShadow', {
+        dx: 0,
+        dy: 3,
+        stdDeviation: 2.5,
+        'flood-color': '#0369a1',
+        'flood-opacity': '0.28',
+      }));
+      defs.appendChild(filt);
+
+      svg.appendChild(defs);
+
+      // ── Visual Layer Hierarchy ───────────────────────────────────────────
+      const gWB  = svgEl('g', { id: 'layerWordBands' });  // Hovered word soft glow bands
+      const gEL  = svgEl('g', { id: 'layerElements' });   // Z-sorted elements (True painter's algorithm)
+      const gBRK = svgEl('g', { id: 'layerBrackets' });   // Vertical bracket rails for words
+      const gHIT = svgEl('g', { id: 'layerHitAreas' });   // Hover hit areas
+
+      svg.appendChild(gWB);
+      svg.appendChild(gEL);
+      svg.appendChild(gBRK);
+      svg.appendChild(gHIT);
+
+      svgGEL = gEL;
+
+      // ── Word Brackets & Interactive Rails ────────────────────────────────
+      wordGroups = [];
+      const visToks = currentToks.filter(t => !t.isSpace && t.startBase < MAX_BP);
+
+      visToks.forEach((tok, wi) => {
+        const si = tok.startBase;
+        const ei = Math.min(tok.endBase, MAX_BP);
+        if (si >= MAX_BP || ei <= si) return;
+
+        const yt = PAD_T + si * VS - VS * 0.42;
+        const yb = PAD_T + ei * VS - VS * 0.42;
+        const ht = Math.max(0, yb - yt);
+        if (ht < 4) return;
+
+        const bColor = BRACKET_PALETTE[wi % BRACKET_PALETTE.length];
+
+        // Soft sky-blue glow band on hover
+        const bgBand = svgEl('rect', {
+          x: BRK_X + 22,
+          y: yt,
+          width: VBW - BRK_X - 26,
+          height: ht,
+          rx: 10,
+          fill: '#e0f2fe',
+          opacity: 0,
+          style: 'transition: opacity 0.15s ease;',
+        });
+        gWB.appendChild(bgBand);
+
+        // Vertical bracket rail line along left margin
+        const bx = BRK_X + 8;
+        gBRK.appendChild(svgEl('line', {
+          x1: bx, y1: yt + 4, x2: bx, y2: yb - 4,
+          stroke: bColor, 'stroke-width': 2.5, 'stroke-linecap': 'round',
+        }));
+        // Top and bottom bracket ticks
+        gBRK.appendChild(svgEl('line', {
+          x1: bx, y1: yt + 4, x2: bx + 7, y2: yt + 4,
+          stroke: bColor, 'stroke-width': 2.5, 'stroke-linecap': 'round',
+        }));
+        gBRK.appendChild(svgEl('line', {
+          x1: bx, y1: yb - 4, x2: bx + 7, y2: yb - 4,
+          stroke: bColor, 'stroke-width': 2.5, 'stroke-linecap': 'round',
+        }));
+        // Central marker pip with label if enough vertical room
+        const cy = (yt + yb) / 2;
+        gBRK.appendChild(svgEl('circle', { cx: bx, cy: cy, r: 3.2, fill: bColor }));
+
+        // Word label beside bracket
+        if (ht > 22) {
+          const lbl = svgEl('text', {
+            x: bx - 5,
+            y: cy,
+            'text-anchor': 'end',
+            'dominant-baseline': 'central',
+            'font-family': 'JetBrains Mono, monospace',
+            'font-size': '9',
+            'font-weight': '700',
+            fill: bColor,
+          });
+          const displayTxt = tok.text.length > 5 ? tok.text.slice(0, 4) + '…' : tok.text;
+          lbl.textContent = displayTxt;
+          gBRK.appendChild(lbl);
+        }
+
+        // Full transparent hover hit area
+        const hitArea = svgEl('rect', {
+          x: 0,
+          y: yt,
+          width: VBW,
+          height: ht,
+          fill: 'transparent',
+          style: 'cursor: pointer;',
+        });
+        hitArea.addEventListener('mouseenter', e => onWEnter(wi, tok, e));
+        hitArea.addEventListener('mousemove',  e => onWMove(e));
+        hitArea.addEventListener('mouseleave', () => onWLeave());
+        gHIT.appendChild(hitArea);
+
+        wordGroups.push({ bgBand, tok, wi });
+      });
+
+      // Truncation note if more bases than MAX_BP
+      if (currentBases.length < currentSeq.length) {
+        const extra = currentSeq.length - MAX_BP;
+        const truncText = svgEl('text', {
+          x: HCX,
+          y: svgH - 10,
+          'text-anchor': 'middle',
+          'font-family': 'JetBrains Mono, monospace',
+          'font-size': '10',
+          fill: '#0284c7',
+          'font-weight': '600',
+        });
+        truncText.textContent = `+ ${extra} additional base pairs encoded`;
+        svg.appendChild(truncText);
+      }
+
+      currentSVG = svg;
+      helixInEl.innerHTML = '';
+      helixInEl.appendChild(svg);
+    }
+
+    // ── 9. Animation Engine ─────────────────────────────────────────────────
+    function startAnim() {
+      if (rafId) cancelAnimationFrame(rafId);
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(animTick);
+    }
+
+    function stopAnim() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    function animTick(ts) {
+      if (!helixPaused) {
+        const dt = Math.min(ts - lastTs, 50);
+        helixPhase += phaseSpeed * (dt / 16.67);
+      }
+      lastTs = ts;
+      drawFrame();
+      rafId = requestAnimationFrame(animTick);
+    }
+
+    function togglePause() {
+      helixPaused = !helixPaused;
+      pauseIconEl.textContent = helixPaused ? '▶' : '⏸';
+      pauseLblEl.textContent = helixPaused ? 'Rotate' : 'Pause';
+      pauseBtnEl.classList.toggle('is-paused', helixPaused);
+    }
+
+    function updateSpeed() {
+      const val = parseInt(speedEl.value, 10);
+      phaseSpeed = (val / 100) * 0.055;
+    }
+
+    // ── 10. True 3D Rendering & Painter's Algorithm ─────────────────────────
+    function drawFrame() {
+      if (!currentSVG || !currentBases.length) return;
+
+      const bases = currentBases;
+      const n = bases.length;
+
+      // Hovered word range check
+      let hS = -1, hE = -1;
+      if (activeWIdx >= 0 && activeWIdx < wordGroups.length) {
+        hS = wordGroups[activeWIdx].tok.startBase;
+        hE = wordGroups[activeWIdx].tok.endBase;
+      }
+
+      // Compute 3D cylindrical coordinates with perspective projection
+      const coords = [];
+      for (let i = 0; i < n; i++) {
+        const base = bases[i];
+        const comp = COMPLEMENT[base];
+        const theta = i * TWIST + helixPhase;
+        const y = PAD_T + i * VS + VS * 0.5;
+
+        // Strand 1: x1 = centerX + R * cos(θ), z1 = R * sin(θ)
+        const cos1 = Math.cos(theta);
+        const sin1 = Math.sin(theta);
+        const z1   = RAD * sin1;
+        const x1   = RAD * cos1;
+        const sf1  = FD / (FD - z1);
+        const xp1  = HCX + x1 * sf1;
+
+        // Strand 2: x2 = centerX + R * cos(θ + π) = centerX - x1, z2 = R * sin(θ + π) = -z1
+        const z2   = -z1;
+        const x2   = -x1;
+        const sf2  = FD / (FD - z2);
+        const xp2  = HCX + x2 * sf2;
+
+        const isHoveredWord = (hS < 0) || (i >= hS && i < hE);
+        const dimFactor = isHoveredWord ? 1.0 : 0.22;
+
+        // Depth factor (0.45 furthest back -> 1.0 closest front)
+        const dep1 = 0.45 + 0.55 * ((z1 + RAD) / (2 * RAD));
+        const dep2 = 0.45 + 0.55 * ((z2 + RAD) / (2 * RAD));
+
+        coords.push({
+          i, base, comp, y, dimFactor,
+          s1: {
+            xp: xp1, z: z1,
+            r: Math.max(3.8, NR * sf1),
+            op: dep1 * dimFactor,
+            sf: sf1,
+          },
+          s2: {
+            xp: xp2, z: z2,
+            r: Math.max(3.8, NR * sf2),
+            op: dep2 * dimFactor,
+            sf: sf2,
+          },
+        });
+      }
+
+      // ── Gather all drawable elements for Painter's Algorithm ──────────────
+      // Elements:
+      // 1. Backbone segments (Strand 1 and Strand 2 between consecutive nodes)
+      // 2. Hydrogen-bond split half-rungs (with subtle central gap & bond marker)
+      // 3. Nucleotide nodes (Spherical radial gradients, specular highlight, base letter)
+      const drawables = [];
+
+      // A. Backbone Segments
+      for (let i = 0; i < n - 1; i++) {
+        const cA = coords[i];
+        const cB = coords[i + 1];
+
+        // Strand 1 segment
+        const zAvg1 = (cA.s1.z + cB.s1.z) / 2;
+        const op1 = ((cA.s1.op + cB.s1.op) / 2);
+        drawables.push({
+          type: 'backbone',
+          strand: 1,
+          z: zAvg1,
+          x1: cA.s1.xp, y1: cA.y,
+          x2: cB.s1.xp, y2: cB.y,
+          op: op1,
+          dim: Math.min(cA.dimFactor, cB.dimFactor),
+        });
+
+        // Strand 2 segment
+        const zAvg2 = (cA.s2.z + cB.s2.z) / 2;
+        const op2 = ((cA.s2.op + cB.s2.op) / 2);
+        drawables.push({
+          type: 'backbone',
+          strand: 2,
+          z: zAvg2,
+          x1: cA.s2.xp, y1: cA.y,
+          x2: cB.s2.xp, y2: cB.y,
+          op: op2,
+          dim: Math.min(cA.dimFactor, cB.dimFactor),
+        });
+      }
+
+      // B. Hydrogen-Bond Half-Rungs & Central Bond Markers
+      const GAP = 7; // Central gap between complementary half-rungs in px
+      for (let i = 0; i < n; i++) {
+        const c = coords[i];
+        const { base, comp, y, s1, s2, dimFactor } = c;
+
+        // Strand 1 to center
+        // Direction vector from s1 to s2
+        const dir = s2.xp >= s1.xp ? 1 : -1;
+        const cx1 = HCX - (GAP / 2) * dir;
+        const cx2 = HCX + (GAP / 2) * dir;
+
+        // Split half-rung for Strand 1
+        drawables.push({
+          type: 'rung',
+          base: base,
+          x1: s1.xp, y1: y,
+          x2: cx1,   y2: y,
+          z: s1.z * 0.48, // intermediate depth
+          op: 0.85 * dimFactor * (0.5 + 0.5 * ((s1.z + RAD)/(2*RAD))),
+        });
+
+        // Split half-rung for Strand 2
+        drawables.push({
+          type: 'rung',
+          base: comp,
+          x1: cx2,   y1: y,
+          x2: s2.xp, y2: y,
+          z: s2.z * 0.48,
+          op: 0.85 * dimFactor * (0.5 + 0.5 * ((s2.z + RAD)/(2*RAD))),
+        });
+
+        // Central Hydrogen Bond Marker (2 bonds for A-T, 3 bonds for C-G)
+        const bondCount = (base === 'A' || base === 'T') ? 2 : 3;
+        drawables.push({
+          type: 'bondMarker',
+          cx: HCX,
+          y: y,
+          bondCount: bondCount,
+          z: 0, // located at cylinder axis
+          op: 0.75 * dimFactor,
+        });
+
+        // C. Nucleotide Nodes
+        // Strand 1 node
+        drawables.push({
+          type: 'node',
+          base: base,
+          x: s1.xp, y: y,
+          r: s1.r,
+          z: s1.z,
+          op: s1.op,
+          dim: dimFactor,
+        });
+
+        // Strand 2 node
+        drawables.push({
+          type: 'node',
+          base: comp,
+          x: s2.xp, y: y,
+          r: s2.r,
+          z: s2.z,
+          op: s2.op,
+          dim: dimFactor,
+        });
+      }
+
+      // Sort ascending by Z: lowest Z (furthest behind) rendered first, highest Z (front) rendered last!
+      drawables.sort((a, b) => a.z - b.z);
+
+      // ── Render Sorted Elements into DOM ──────────────────────────────────
+      svgGEL.innerHTML = '';
+
+      for (const item of drawables) {
+        if (item.type === 'backbone') {
+          // Smooth glossy backbone ribbon segment
+          const cy = (item.y1 + item.y2) / 2;
+          const isFront = item.z > 0;
+          const strokeWidth = isFront
+            ? (3.0 + 1.8 * (item.z / RAD)).toFixed(1)
+            : (2.2 + 0.8 * ((item.z + RAD) / RAD)).toFixed(1);
+
+          // Path: smooth cubic bezier segment
+          const d = `M ${item.x1.toFixed(1)} ${item.y1.toFixed(1)} C ${item.x1.toFixed(1)} ${cy.toFixed(1)} ${item.x2.toFixed(1)} ${cy.toFixed(1)} ${item.x2.toFixed(1)} ${item.y2.toFixed(1)}`;
+
+          // Base backbone tube
+          const strokeColor = isFront ? '#334155' : '#94a3b8';
+          const p = svgEl('path', {
+            d: d,
+            fill: 'none',
+            stroke: strokeColor,
+            'stroke-width': strokeWidth,
+            'stroke-linecap': 'round',
+            opacity: item.op.toFixed(3),
+          });
+          svgGEL.appendChild(p);
+
+          // Front-facing gloss highlight sheen on backbone
+          if (isFront && item.z > RAD * 0.25) {
+            const pSheen = svgEl('path', {
+              d: d,
+              fill: 'none',
+              stroke: '#38bdf8',
+              'stroke-width': Math.max(1, strokeWidth * 0.35).toFixed(1),
+              'stroke-linecap': 'round',
+              opacity: (item.op * 0.6).toFixed(3),
+            });
+            svgGEL.appendChild(pSheen);
+          }
+        }
+        else if (item.type === 'rung') {
+          // Half-rung line
+          const rLine = svgEl('line', {
+            x1: item.x1.toFixed(1),
+            y1: item.y1.toFixed(1),
+            x2: item.x2.toFixed(1),
+            y2: item.y2.toFixed(1),
+            stroke: RUNG_COLORS[item.base],
+            'stroke-width': (2.4 * Math.max(0.6, (item.z + RAD)/(2*RAD) + 0.3)).toFixed(1),
+            'stroke-linecap': 'round',
+            opacity: item.op.toFixed(3),
+          });
+          svgGEL.appendChild(rLine);
+        }
+        else if (item.type === 'bondMarker') {
+          // Subtle biochemical hydrogen bond dots in the central gap
+          const gBond = svgEl('g', { opacity: item.op.toFixed(3) });
+          if (item.bondCount === 2) {
+            // A-T: 2 dots
+            gBond.appendChild(svgEl('circle', { cx: item.cx, cy: item.y - 2.5, r: 1.2, fill: '#0284c7' }));
+            gBond.appendChild(svgEl('circle', { cx: item.cx, cy: item.y + 2.5, r: 1.2, fill: '#0284c7' }));
+          } else {
+            // C-G: 3 dots
+            gBond.appendChild(svgEl('circle', { cx: item.cx, cy: item.y - 3.2, r: 1.1, fill: '#6366f1' }));
+            gBond.appendChild(svgEl('circle', { cx: item.cx, cy: item.y,       r: 1.1, fill: '#6366f1' }));
+            gBond.appendChild(svgEl('circle', { cx: item.cx, cy: item.y + 3.2, r: 1.1, fill: '#6366f1' }));
+          }
+          svgGEL.appendChild(gBond);
+        }
+        else if (item.type === 'node') {
+          // Nucleotide Node with 3D Spherical Shading
+          const isFront = item.z > RAD * 0.15;
+          const nodeGroup = svgEl('g', isFront ? { filter: 'url(#nodeShadow)' } : {});
+
+          // Outer 3D sphere with radial gradient
+          const strokeW = (0.8 + 1.2 * ((item.z + RAD) / (2 * RAD))).toFixed(2);
+          nodeGroup.appendChild(svgEl('circle', {
+            cx: item.x.toFixed(1),
+            cy: item.y.toFixed(1),
+            r: item.r.toFixed(2),
+            fill: `url(#rg-${item.base})`,
+            stroke: BASE_STROKE[item.base],
+            'stroke-width': strokeW,
+            opacity: item.op.toFixed(3),
+          }));
+
+          // Specular highlight gloss offset top-left
+          nodeGroup.appendChild(svgEl('circle', {
+            cx: (item.x - item.r * 0.28).toFixed(1),
+            cy: (item.y - item.r * 0.28).toFixed(1),
+            r: (item.r * 0.52).toFixed(2),
+            fill: 'url(#rg-spec)',
+            opacity: (item.op * 0.9).toFixed(3),
+            style: 'pointer-events: none;',
+          }));
+
+          // High-contrast Monospace Nucleotide Base Letter
+          const fontSize = Math.max(5.5, (8.2 * (item.r / NR))).toFixed(1);
+          const textColor = item.z >= -RAD * 0.2 ? '#ffffff' : '#f8fafc';
+          const txt = svgEl('text', {
+            x: item.x.toFixed(1),
+            y: item.y.toFixed(1),
+            'text-anchor': 'middle',
+            'dominant-baseline': 'central',
+            'font-family': 'JetBrains Mono, monospace',
+            'font-size': fontSize,
+            'font-weight': '700',
+            fill: textColor,
+            opacity: item.op.toFixed(3),
+            style: 'pointer-events: none; user-select: none;',
+          });
+          txt.textContent = item.base;
+          nodeGroup.appendChild(txt);
+
+          svgGEL.appendChild(nodeGroup);
+        }
+      }
+    }
+
+    // ── 11. Word Inspection Handlers ────────────────────────────────────────
+    function onWEnter(wi, tok, e) {
+      activeWIdx = wi;
+
+      // Highlight bracket band in helix
+      wordGroups.forEach((wg, idx) => {
+        wg.bgBand.setAttribute('opacity', idx === wi ? '0.65' : '0');
+      });
+
+      // Highlight token in Left Sequence Card
+      document.querySelectorAll('.wtok').forEach(el => {
+        const twi = parseInt(el.getAttribute('data-wi'), 10);
+        el.classList.toggle('active-tok', twi === wi);
+      });
+
+      const chars = tok.text.length;
+      const bp = tok.endBase - tok.startBase;
+
+      popWordEl.textContent = `"${tok.text}"`;
+      popMetaEl.textContent = `${chars} char${chars !== 1 ? 's' : ''} · ${bp} bp`;
+
+      // Color-coded codon sequence for the word
+      const dna = tok.dna || '';
+      let seqH = '';
+      for (let j = 0; j < dna.length; j += 4) {
+        seqH += '<span class="inline-block mr-2 bg-slate-100 border border-slate-200/80 px-1.5 py-0.5 rounded">';
+        for (const b of dna.slice(j, j + 4)) {
+          seqH += `<span class="b${b}">${b}</span>`;
+        }
+        seqH += '</span>';
+      }
+      popSeqEl.innerHTML = seqH;
+
+      posPop(e);
+      popEl.classList.add('vis');
+    }
+
+    function onWMove(e) {
+      posPop(e);
+    }
+
+    function onWLeave() {
+      activeWIdx = -1;
+      wordGroups.forEach(wg => wg.bgBand.setAttribute('opacity', '0'));
+      document.querySelectorAll('.wtok').forEach(el => el.classList.remove('active-tok'));
+      hidePop();
+    }
+
+    function posPop(e) {
+      if (!e) return;
+      let x = e.clientX + 16;
+      let y = e.clientY - 20;
+
+      // Keep within viewport boundaries
+      const popW = 295;
+      const popH = 150;
+      if (x + popW > window.innerWidth - 8) {
+        x = e.clientX - popW - 14;
+      }
+      if (y + popH > window.innerHeight - 8) {
+        y = window.innerHeight - popH - 12;
+      }
+      if (y < 8) y = 8;
+
+      popEl.style.left = `${x}px`;
+      popEl.style.top = `${y}px`;
+    }
+
+    function hidePop() {
+      popEl.classList.remove('vis');
+    }
+
+    // ── 12. Utilities & Sequence Clipboard ──────────────────────────────────
+    function renderEmpty() {
+      dnaOutEl.innerHTML = '—';
+      dnaOutEl.style.textAlign = 'center';
+      dnaOutEl.style.padding = '1rem 0';
+      dnaOutEl.style.color = '#94a3b8';
+
+      ['0 bp', '0 bp', '0 base pairs'].forEach((val, idx) => {
+        [baseBadge, helixBadge, statBases][idx].textContent = val;
+      });
+
+      helixInEl.innerHTML = '<p class="text-xs text-slate-400 text-center mt-24" style="font-family:\'JetBrains Mono\',monospace">Enter text to generate the 3D double helix</p>';
+      currentSVG = null;
+      svgGEL = null;
+      wordGroups = [];
+      currentBases = [];
+      stopAnim();
+    }
+
+    function clearInput() {
+      inputEl.value = '';
+      encode();
+      inputEl.focus();
+    }
+
+    async function copySequence() {
+      if (!currentSeq) return;
+      try {
+        await navigator.clipboard.writeText(currentSeq);
+      } catch (err) {
+        const ta = document.createElement('textarea');
+        ta.value = currentSeq;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+
+      copyTextEl.textContent = 'Copied!';
+      copyBtnEl.classList.remove('border-slate-200', 'text-slate-600', 'hover:bg-sky-50');
+      copyBtnEl.classList.add('bg-emerald-100', 'border-emerald-300', 'text-emerald-800');
+      copyIconEl.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />';
+
+      if (copyTimeout) clearTimeout(copyTimeout);
+      copyTimeout = setTimeout(() => {
+        copyTextEl.textContent = 'Copy Sequence';
+        copyBtnEl.classList.remove('bg-emerald-100', 'border-emerald-300', 'text-emerald-800');
+        copyBtnEl.classList.add('border-slate-200', 'text-slate-600', 'hover:bg-sky-50');
+        copyIconEl.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />';
+      }, 2000);
+    }
+
+    // ── 13. Initialization ──────────────────────────────────────────────────
+    updateSpeed();
+    inputEl.value = 'Hello World';
+    encode();
+  </script>
+</body>
+</html>
